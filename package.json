@@ -1,0 +1,19 @@
+{
+  "name": "rutapay-taxi-escrow",
+  "version": "1.0.0",
+  "description": "Prototipo móvil RutaPay: Servicio de Taxis en Bs con Custodia Escrow en USDT",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/prepare-www.js",
+    "cap:add:android": "npm run build && npx cap add android",
+    "cap:sync": "npm run build && npx cap sync",
+    "cap:add:ios": "npm run build && npx cap add ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0"
+  }
+}

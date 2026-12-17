@@ -1,0 +1,8 @@
+{
+  "appId": "com.rutapay.taxi.escrow",
+  "appName": "RutaPay Taxi",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

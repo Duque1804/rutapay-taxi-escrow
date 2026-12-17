@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RutaPay · Taxis en Bs con Custodia Escrow en USDT</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-backdrop">
+    <div class="mobile-shell" id="appShell">
+      <!-- Top App Bar + Role Switcher -->
+      <header class="top-header">
+        <div class="brand-row">
+          <div class="brand-left">
+            <div class="brand-logo" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2L3 7v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-9-5z"/>
+                <path d="M9 12l2 2 4-4"/>
+              </svg>
+            </div>
+            <div>
+              <h1 class="brand-title">RutaPay <span class="brand-tag">ESCROW</span></h1>
+              <p class="brand-subtitle" id="headerRateLabel">1 USDT = 52.40 Bs · Custodia Activa</p>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" id="btnResetDemo" title="Reiniciar datos de demostración" aria-label="Reiniciar demo">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+            </svg>
+            <span>Reset</span>
+          </button>
+        </div>
+
+        <!-- Role Switcher Tabs -->
+        <nav class="role-switcher" aria-label="Cambiar vista de rol">
+          <button type="button" class="role-tab active" data-role="client" id="tabClient">
+            <span class="role-icon">🚕</span>
+            <span>Cliente</span>
+            <span class="role-badge hidden" id="badgeClient">0</span>
+          </button>
+          <button type="button" class="role-tab" data-role="driver" id="tabDriver">
+            <span class="role-icon">🪪</span>
+            <span>Conductor</span>
+            <span class="role-badge" id="badgeDriver">0</span>
+          </button>
+          <button type="button" class="role-tab" data-role="admin" id="tabAdmin">
+            <span class="role-icon">🛡️</span>
+            <span>Admin</span>
+            <span class="role-badge" id="badgeAdmin">0</span>
+          </button>
+        </nav>
+      </header>
+
+      <!-- Live Escrow Ticker / Legend -->
+      <div class="status-strip" aria-label="Leyenda de estados Escrow">
+        <span class="legend-item"><i class="dot dot-amber"></i> Custodia USDT</span>
+        <span class="legend-item"><i class="dot dot-green"></i> Liberado</span>
+        <span class="legend-item"><i class="dot dot-red"></i> Cancelado</span>
+      </div>
+
+      <!-- Main Scrollable Viewport -->
+      <main class="viewport" id="mainViewport">
+        <!-- ================= VISTA CLIENTE ================= -->
+        <section class="role-view active" id="viewClient" aria-label="Vista Cliente">
+          <!-- Sub-nav inside Client -->
+          <div class="subtabs" id="clientSubtabs">
+            <button type="button" class="subtab active" data-subtab="quote">Cotizar y Pagar</button>
+            <button type="button" class="subtab" data-subtab="monitor">Monitor de Viaje <span class="pill-count hidden" id="clientActiveDot">1</span></button>
+            <button type="button" class="subtab" data-subtab="history">Historial</button>
+          </div>
+
+          <div id="clientContent"></div>
+        </section>
+
+        <!-- ================= VISTA CONDUCTOR ================= -->
+        <section class="role-view" id="viewDriver" aria-label="Vista Conductor">
+          <div class="subtabs" id="driverSubtabs">
+            <button type="button" class="subtab active" data-subtab="board">Solicitudes <span class="pill-count" id="driverReqCount">0</span></button>
+            <button type="button" class="subtab" data-subtab="navigation">En Curso <span class="pill-count hidden" id="driverActiveCount">1</span></button>
+            <button type="button" class="subtab" data-subtab="wallet">Billetera USDT</button>
+          </div>
+
+          <div id="driverContent"></div>
+        </section>
+
+        <!-- ================= VISTA ADMINISTRADOR ================= -->
+        <section class="role-view" id="viewAdmin" aria-label="Vista Administrador">
+          <div class="subtabs" id="adminSubtabs">
+            <button type="button" class="subtab active" data-subtab="overview">Control</button>
+            <button type="button" class="subtab" data-subtab="escrow">Custodia <span class="pill-count" id="adminEscrowCount">0</span></button>
+            <button type="button" class="subtab" data-subtab="fees">Comisiones</button>
+          </div>
+
+          <div id="adminContent"></div>
+        </section>
+      </main>
+
+      <!-- Toast Container -->
+      <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+      <!-- Modal / Bottom Sheet -->
+      <div class="sheet-backdrop hidden" id="sheetBackdrop" role="dialog" aria-modal="true">
+        <div class="bottom-sheet" id="bottomSheet">
+          <div class="sheet-handle"></div>
+          <div id="sheetBody"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
