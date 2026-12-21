@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RutaPay · Movilidad y estacionamientos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <div class="app-backdrop">
+    <div class="mobile-shell" id="appShell">
+      <!-- Selección principal de servicios -->
+      <section class="service-home" id="serviceHome" aria-label="Selecciona un servicio">
+        <div class="home-brand">
+          <div class="home-logo" aria-hidden="true">R</div>
+          <div><div class="home-brand-name">RutaPay</div><div class="home-brand-subtitle">Tu movilidad, en un solo lugar</div></div>
+        </div>
+        <div class="home-welcome">
+          <span class="eyebrow">BIENVENIDO A RUTAPAY</span>
+          <h2>¿Qué servicio necesitas hoy?</h2>
+          <p>Elige una opción para ver solo las herramientas que necesitas.</p>
+        </div>
+        <div class="service-cards">
+          <button type="button" class="service-card taxi-service" data-open-service="taxi">
+            <span class="service-icon" aria-hidden="true">🚕</span>
+            <span class="service-card-copy"><strong>Taxi</strong><small>Solicita y gestiona tus viajes</small></span>
+            <span class="service-arrow" aria-hidden="true">↗</span>
+          </button>
+          <button type="button" class="service-card parking-service" data-open-service="parking">
+            <span class="service-icon" aria-hidden="true">🅿️</span>
+            <span class="service-card-copy"><strong>Estacionamientos</strong><small>Encuentra y reserva tu puesto</small></span>
+            <span class="service-arrow" aria-hidden="true">↗</span>
+          </button>
+        </div>
+        <div class="last-service-note hidden" id="lastServiceNote"></div>
+        <div class="home-footer"><span class="footer-dot"></span> Experiencia de demostración · pagos simulados</div>
+      </section>
+
+      <!-- Módulo de estacionamientos aliados (demo local) -->
+      <section class="parking-screen hidden" id="parkingScreen" aria-label="Estacionamientos aliados">
+        <header class="parking-header">
+          <button type="button" class="back-home" data-back-home>← Servicios</button>
+          <div class="parking-brand"><span class="parking-brand-icon">P</span><div><strong>Estacionamientos</strong><small>Aliados RutaPay · Demo</small></div></div>
+          <span class="demo-chip">SIMULACIÓN</span>
+        </header>
+        <div class="parking-content">
+          <div class="parking-intro"><span class="eyebrow">ESTACIONA SIN COMPLICACIONES</span><h2>Encuentra tu puesto</h2><p>Busca opciones de prueba y revisa sus puestos de ejemplo antes de reservar.</p></div>
+          <label class="parking-search-label" for="parkingSearch">Ubicación o estacionamiento</label>
+          <div class="parking-search"><span aria-hidden="true">⌕</span><input id="parkingSearch" type="search" placeholder="Ej. Chacao, Centro, Plaza..." autocomplete="off"></div>
+          <div class="parking-filters" aria-label="Filtrar estacionamientos">
+            <button type="button" class="parking-filter active" data-parking-filter="all">Todos</button>
+            <button type="button" class="parking-filter" data-parking-filter="available">Con puestos</button>
+          </div>
+          <section class="parking-map-section" aria-label="Mapa de estacionamientos">
+            <div class="parking-map-heading"><div><h3>Estacionamientos en el mapa</h3><p>Toca un marcador para ver detalles.</p></div><span class="map-pin-legend">● Ubicación de prueba</span></div>
+            <div id="parkingMap" class="parking-map" role="application" aria-label="Mapa interactivo de estacionamientos"></div>
+            <p class="parking-map-disclaimer">Las ubicaciones del mapa son aproximadas y ficticias; no representan aliados confirmados.</p>
+          </section>
+          <section class="annual-plan-card">
+            <div><span class="annual-plan-kicker">PLAN ANUAL · DEMO</span><h3>Suscripción RutaPay</h3><p>Prueba el flujo de suscripción. Los beneficios comerciales aún deben configurarse por aliado.</p></div>
+            <button type="button" id="btnParkingSubscription">Activar suscripción simulada</button>
+            <div id="parkingSubscriptionStatus" class="subscription-status" aria-live="polite"></div>
+          </section>
+          <div id="parkingResults" class="parking-results"></div>
+          <section class="parking-my-bookings"><h3>Mis reservas de prueba</h3><div id="parkingMyBookings"></div></section>
+          <div class="parking-note"><strong>Importante:</strong> los estacionamientos, puestos, precios y reservas de esta versión son datos ficticios locales. No representan disponibilidad real ni comercios aliados confirmados.</div>
+        </div>
+      </section>
+
+      <div id="taxiApp" class="taxi-app-view hidden">
+      <!-- Top App Bar + Role Switcher -->
+      <header class="top-header">
+        <div class="brand-row">
+          <div class="brand-left">
+            <div class="brand-logo" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2L3 7v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-9-5z"/>
+                <path d="M9 12l2 2 4-4"/>
+              </svg>
+            </div>
+            <div>
+              <h1 class="brand-title">RutaPay <span class="brand-tag">ESCROW</span></h1>
+              <p class="brand-subtitle" id="headerRateLabel">1 USDT = 52.40 Bs · Custodia Activa</p>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" id="btnServiceHome" title="Volver a elegir servicio" aria-label="Volver a servicios">⌂ Servicios</button>
+          <button type="button" class="icon-btn" id="btnResetDemo" title="Reiniciar datos de demostración" aria-label="Reiniciar demo">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+            </svg>
+            <span>Reset</span>
+          </button>
+        </div>
+
+        <!-- Role Switcher Tabs -->
+        <nav class="role-switcher" aria-label="Cambiar vista de rol">
+          <button type="button" class="role-tab active" data-role="client" id="tabClient">
+            <span class="role-icon">🚕</span>
+            <span>Cliente</span>
+            <span class="role-badge hidden" id="badgeClient">0</span>
+          </button>
+          <button type="button" class="role-tab" data-role="driver" id="tabDriver">
+            <span class="role-icon">🪪</span>
+            <span>Conductor</span>
+            <span class="role-badge" id="badgeDriver">0</span>
+          </button>
+          <button type="button" class="role-tab" data-role="admin" id="tabAdmin">
+            <span class="role-icon">🛡️</span>
+            <span>Admin</span>
+            <span class="role-badge" id="badgeAdmin">0</span>
+          </button>
+        </nav>
+      </header>
+
+      <!-- Live Escrow Ticker / Legend -->
+      <div class="status-strip" aria-label="Leyenda de estados Escrow">
+        <span class="legend-item"><i class="dot dot-amber"></i> Custodia USDT</span>
+        <span class="legend-item"><i class="dot dot-green"></i> Liberado</span>
+        <span class="legend-item"><i class="dot dot-red"></i> Cancelado</span>
+      </div>
+
+      <!-- Main Scrollable Viewport -->
+      <main class="viewport" id="mainViewport">
+        <!-- ================= VISTA CLIENTE ================= -->
+        <section class="role-view active" id="viewClient" aria-label="Vista Cliente">
+          <!-- Sub-nav inside Client -->
+          <div class="subtabs" id="clientSubtabs">
+            <button type="button" class="subtab active" data-subtab="quote">Cotizar y Pagar</button>
+            <button type="button" class="subtab" data-subtab="monitor">Monitor de Viaje <span class="pill-count hidden" id="clientActiveDot">1</span></button>
+            <button type="button" class="subtab" data-subtab="history">Historial</button>
+          </div>
+
+          <div id="clientContent"></div>
+        </section>
+
+        <!-- ================= VISTA CONDUCTOR ================= -->
+        <section class="role-view" id="viewDriver" aria-label="Vista Conductor">
+          <div class="subtabs" id="driverSubtabs">
+            <button type="button" class="subtab active" data-subtab="board">Solicitudes <span class="pill-count" id="driverReqCount">0</span></button>
+            <button type="button" class="subtab" data-subtab="navigation">En Curso <span class="pill-count hidden" id="driverActiveCount">1</span></button>
+            <button type="button" class="subtab" data-subtab="wallet">Billetera USDT</button>
+          </div>
+
+          <div id="driverContent"></div>
+        </section>
+
+        <!-- ================= VISTA ADMINISTRADOR ================= -->
+        <section class="role-view" id="viewAdmin" aria-label="Vista Administrador">
+          <div class="subtabs" id="adminSubtabs">
+            <button type="button" class="subtab active" data-subtab="overview">Control</button>
+            <button type="button" class="subtab" data-subtab="escrow">Custodia <span class="pill-count" id="adminEscrowCount">0</span></button>
+            <button type="button" class="subtab" data-subtab="fees">Comisiones</button>
+          </div>
+
+          <div id="adminContent"></div>
+        </section>
+      </main>
+
+      <!-- Toast Container -->
+      <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+      <!-- Modal / Bottom Sheet -->
+      <div class="sheet-backdrop hidden" id="sheetBackdrop" role="dialog" aria-modal="true">
+        <div class="bottom-sheet" id="bottomSheet">
+          <div class="sheet-handle"></div>
+          <div id="sheetBody"></div>
+        </div>
+      </div>
+      </div><!-- /taxiApp -->
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

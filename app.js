@@ -128,7 +128,6 @@
   }
 
   function openSheet(html) {
-    window.RUTAPAY_TAXI_SHEET_ACTIVE = true;
     const backdrop = document.getElementById('sheetBackdrop');
     const body = document.getElementById('sheetBody');
     body.innerHTML = html;
@@ -136,7 +135,6 @@
   }
 
   function closeSheet() {
-    window.RUTAPAY_TAXI_SHEET_ACTIVE = false;
     document.getElementById('sheetBackdrop').classList.add('hidden');
   }
 
@@ -344,59 +342,16 @@
   }
 
   // ================= VIEW RENDERERS =================
-  function getCurrentUserSafe() {
-    if (window.RUTAPAY_AUTH && typeof window.RUTAPAY_AUTH.validateSession === 'function') {
-      const v = window.RUTAPAY_AUTH.validateSession();
-      if (v.status === 'valid') return v.user;
-    }
-    return null;
-  }
-
-  function getAllowedRolesSafe() {
-    const user = getCurrentUserSafe();
-    if (window.RUTAPAY_AUTH && typeof window.RUTAPAY_AUTH.getAllowedTaxiRoles === 'function' && user) {
-      const roles = window.RUTAPAY_AUTH.getAllowedTaxiRoles(user);
-      if (roles.length > 0) return roles;
-    }
-    return ['client', 'driver', 'admin'];
-  }
-
-  function syncRoleForUser() {
-    const allowed = getAllowedRolesSafe();
-    if (!allowed.includes(state.activeRole)) {
-      state.activeRole = allowed[0];
-      saveState();
-    }
-  }
-
-  function isTaxiSheetTarget(target) {
-    return Boolean(target && target.closest('#sheetBackdrop') && window.RUTAPAY_TAXI_SHEET_ACTIVE);
-  }
-
   function renderHeaderAndBadges() {
-    syncRoleForUser();
-    const allowedRoles = getAllowedRolesSafe();
+    document.getElementById('headerRateLabel').textContent =
+      `1 USDT = ${state.exchangeRateBs.toFixed(2)} Bs · Fee ${state.commissionPct}%`;
 
-    const rateLabel = document.getElementById('headerRateLabel');
-    if (rateLabel) {
-      rateLabel.textContent = `1 USDT = ${state.exchangeRateBs.toFixed(2)} Bs · Fee ${state.commissionPct}%`;
-    }
-
-    const roleSwitcherEl = document.querySelector('#moduleTaxi .role-switcher');
-    if (roleSwitcherEl) {
-      roleSwitcherEl.classList.toggle('single-role', allowedRoles.length === 1);
-      roleSwitcherEl.style.gridTemplateColumns = `repeat(${allowedRoles.length}, 1fr)`;
-    }
-
-    document.querySelectorAll('#moduleTaxi .role-tab').forEach((btn) => {
-      const role = btn.dataset.role;
-      const isAllowed = allowedRoles.includes(role);
-      btn.classList.toggle('hidden', !isAllowed);
-      btn.classList.toggle('active', role === state.activeRole && isAllowed);
+    document.querySelectorAll('.role-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.role === state.activeRole);
     });
-    document.querySelectorAll('#moduleTaxi .role-view').forEach((sec) => {
+    document.querySelectorAll('.role-view').forEach((sec) => {
       const role = sec.id.replace('view', '').toLowerCase();
-      sec.classList.toggle('active', role === state.activeRole && allowedRoles.includes(role));
+      sec.classList.toggle('active', role === state.activeRole);
     });
 
     const clientActive = state.rides.find(
@@ -423,8 +378,7 @@
     const badgeAdmin = document.getElementById('badgeAdmin');
     badgeAdmin.textContent = String(lockedCount);
     badgeAdmin.classList.toggle('hidden', lockedCount === 0);
-    const adminEscrowCount = document.getElementById('adminEscrowCount');
-    if (adminEscrowCount) adminEscrowCount.textContent = String(lockedCount);
+    document.getElementById('adminEscrowCount').textContent = String(lockedCount);
   }
 
   function syncSubtabs(role) {
@@ -661,11 +615,7 @@
               : `
                 <div class="list-item" style="background:#fffbeb;border-color:var(--amber-border);margin-bottom:10px;">
                   <div style="font-size:12px;color:#92400e;font-weight:600;">
-                    ${
-                      getAllowedRolesSafe().includes('driver')
-                        ? '⏳ Tu solicitud ya está publicada en el Tablero del Conductor. Cambia a la pestaña <strong>Conductor</strong> arriba para aceptarla y simular el viaje.'
-                        : '⏳ Tu solicitud está publicada en el Tablero de Conductores. En esta demostración local, inicia sesión con la cuenta Conductor o Admin para aceptarla.'
-                    }
+                    ⏳ Tu solicitud ya está publicada en el Tablero del Conductor. Cambia a la pestaña <strong>Conductor</strong> arriba para aceptarla y simular el viaje.
                   </div>
                 </div>
               `
@@ -679,12 +629,8 @@
             }
             ${
               ride.rideStatus === 'searching'
-                ? getAllowedRolesSafe().includes('driver')
-                  ? `<button type="button" class="btn btn-outline btn-sm" data-goto-role="driver">Ir a Conductor →</button>`
-                  : `<button type="button" class="btn btn-outline btn-sm" data-action="new-quote">Nueva Cotización</button>`
-                : getAllowedRolesSafe().includes('admin')
-                  ? `<button type="button" class="btn btn-outline btn-sm" data-goto-role="admin">Ver en Admin →</button>`
-                  : `<button type="button" class="btn btn-outline btn-sm" data-action="new-quote">Cotizar Otro Viaje</button>`
+                ? `<button type="button" class="btn btn-outline btn-sm" data-goto-role="driver">Ir a Conductor →</button>`
+                : `<button type="button" class="btn btn-outline btn-sm" data-goto-role="admin">Ver en Admin →</button>`
             }
           </div>
         </div>
@@ -1194,6 +1140,209 @@
     `;
   }
 
+
+  // ================= SERVICE HUB & PARKING DEMO =================
+  const LAST_SERVICE_KEY = 'rutapay_last_service_v1';
+  const PARKING_BOOKINGS_KEY = 'rutapay_parking_bookings_v1';
+  const PARKING_FILTER_KEY = 'rutapay_parking_filter_v1';
+  const PARKING_SUBSCRIPTION_KEY = 'rutapay_parking_subscription_v1';
+  // Coordenadas aproximadas de demostración en Caracas; no son aliados reales.
+  const parkingLots = [
+    { id: 'park-chacao', name: 'Estacionamiento Chacao Centro', address: 'Zona Chacao · ubicación aproximada de demostración', lat: 10.4961, lng: -66.8537, dailyRate: 8, slots: ['A-01','A-02','A-03','A-04'] },
+    { id: 'park-altamira', name: 'Parking Plaza Altamira', address: 'Cerca de Plaza Altamira · ubicación aproximada de demostración', lat: 10.4952, lng: -66.8488, dailyRate: 10, slots: ['B-01','B-02','B-03'] },
+    { id: 'park-mercedes', name: 'Estacionamiento Las Mercedes', address: 'Las Mercedes · ubicación aproximada de demostración', lat: 10.4805, lng: -66.8581, dailyRate: 7, slots: ['C-01','C-02','C-03','C-04','C-05'] }
+  ];
+  let parkingFilter = 'all';
+  let parkingMap = null;
+  let parkingMapMarkers = null;
+
+  function initParkingMap() {
+    const mapElement = document.getElementById('parkingMap');
+    if (!mapElement || parkingMap || !window.L) return;
+    parkingMap = window.L.map(mapElement, { scrollWheelZoom: false }).setView([10.491, -66.854], 13);
+    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'
+    }).addTo(parkingMap);
+    parkingMapMarkers = window.L.layerGroup().addTo(parkingMap);
+    mapElement.addEventListener('focusin', () => parkingMap?.scrollWheelZoom.enable());
+    mapElement.addEventListener('focusout', () => parkingMap?.scrollWheelZoom.disable());
+  }
+
+  function renderParkingMap(lots, bookings, today, tomorrow) {
+    initParkingMap();
+    if (!parkingMap || !parkingMapMarkers) {
+      const mapElement = document.getElementById('parkingMap');
+      if (mapElement) mapElement.innerHTML = '<div class="parking-map-fallback">El mapa no está disponible sin conexión. Puedes seguir consultando la lista de estacionamientos.</div>';
+      return;
+    }
+    parkingMapMarkers.clearLayers();
+    const points = [];
+    lots.forEach((lot) => {
+      const available = lot.slots.filter((slot) => !bookings.some((b) =>
+        b.lotId === lot.id && b.slot === slot && b.status === 'confirmed' &&
+        (b.startDate || today) <= tomorrow && (b.endDate || today) >= today
+      ));
+      const marker = window.L.marker([lot.lat, lot.lng]).addTo(parkingMapMarkers);
+      marker.bindPopup(`<strong>${esc(lot.name)}</strong><br>${esc(lot.address)}<br><b>${available.length} de ${lot.slots.length}</b> puestos libres<br>${fmtUsdt(lot.dailyRate)} por día · precio ficticio<br><small>Ubicación aproximada de demostración</small>`);
+      points.push([lot.lat, lot.lng]);
+    });
+    if (points.length > 1) parkingMap.fitBounds(points, { padding: [24, 24], maxZoom: 14 });
+    else if (points.length === 1) parkingMap.setView(points[0], 15);
+    else parkingMap.setView([10.491, -66.854], 12);
+    window.setTimeout(() => parkingMap.invalidateSize(), 80);
+  }
+
+  function getParkingBookings() {
+    try {
+      const value = JSON.parse(localStorage.getItem(PARKING_BOOKINGS_KEY) || '[]');
+      return Array.isArray(value) ? value : [];
+    } catch (_) { return []; }
+  }
+
+  function setServiceScreen(service) {
+    const home = document.getElementById('serviceHome');
+    const taxi = document.getElementById('taxiApp');
+    const parking = document.getElementById('parkingScreen');
+    home.classList.toggle('hidden', service !== 'home');
+    taxi.classList.toggle('hidden', service !== 'taxi');
+    parking.classList.toggle('hidden', service !== 'parking');
+    if (service === 'taxi' || service === 'parking') {
+      try { localStorage.setItem(LAST_SERVICE_KEY, service); } catch (_) {}
+    }
+    if (service === 'parking') renderParking();
+    if (service === 'home') renderLastServiceNote();
+    const viewport = document.getElementById('appShell');
+    if (viewport) viewport.scrollTop = 0;
+  }
+
+  function renderLastServiceNote() {
+    const note = document.getElementById('lastServiceNote');
+    if (!note) return;
+    let last = '';
+    try { last = localStorage.getItem(LAST_SERVICE_KEY) || ''; } catch (_) {}
+    if (!last) {
+      note.classList.add('hidden');
+      note.textContent = '';
+      return;
+    }
+    const label = last === 'taxi' ? 'Taxi' : 'Estacionamientos';
+    note.classList.remove('hidden');
+    note.innerHTML = `Tu último servicio fue <strong>${label}</strong>. <button type="button" class="last-service-link" data-open-service="${last}">Continuar en ${label} →</button>`;
+  }
+
+  function localDateOffset(days) {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    const offset = d.getTimezoneOffset();
+    return new Date(d.getTime() - offset * 60000).toISOString().slice(0, 10);
+  }
+
+  function renderParking() {
+    const results = document.getElementById('parkingResults');
+    if (!results) return;
+    const query = (document.getElementById('parkingSearch')?.value || '').trim().toLocaleLowerCase('es');
+    const bookings = getParkingBookings();
+    const today = localDateOffset(0);
+    const tomorrow = localDateOffset(1);
+    const filtered = parkingLots.filter((lot) => {
+      const matchesQuery = `${lot.name} ${lot.address}`.toLocaleLowerCase('es').includes(query);
+      const available = lot.slots.some((slot) => !bookings.some((b) =>
+        b.lotId === lot.id && b.slot === slot && b.status === 'confirmed' &&
+        (b.startDate || today) <= tomorrow && (b.endDate || today) >= today
+      ));
+      return matchesQuery && (parkingFilter !== 'available' || available);
+    });
+    document.querySelectorAll('[data-parking-filter]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.parkingFilter === parkingFilter);
+    });
+    renderParkingMap(filtered, bookings, today, tomorrow);
+    let subscription = null;
+    try { subscription = JSON.parse(localStorage.getItem(PARKING_SUBSCRIPTION_KEY) || 'null'); } catch (_) {}
+    const subStatus = document.getElementById('parkingSubscriptionStatus');
+    const subButton = document.getElementById('btnParkingSubscription');
+    if (subStatus) subStatus.textContent = subscription?.active ? `Suscripción de prueba activa hasta ${subscription.expiresAt}.` : 'Sin suscripción activa.';
+    if (subButton) subButton.textContent = subscription?.active ? 'Suscripción de prueba activa' : 'Activar suscripción simulada';
+    if (!filtered.length) {
+      results.innerHTML = '<div class="parking-empty">No encontramos estacionamientos que coincidan. Prueba con otra zona o cambia el filtro.</div>';
+      const bookingContainer = document.getElementById('parkingMyBookings');
+      if (bookingContainer) {
+        const mine = bookings.filter((b) => b.status === 'confirmed').slice().reverse();
+        bookingContainer.innerHTML = mine.length ? mine.map((b) => `<article class="parking-booking-item"><strong>${esc(b.lotName)} · puesto ${esc(b.slot)}</strong><p>Reserva ${esc(b.id)} · ${esc(b.startDate || 'Hoy')} a ${esc(b.endDate || 'Hoy')}<br>Total simulado: ${fmtUsdt(b.total || b.dailyRate)} · Pago ficticio</p><button type="button" data-parking-cancel="${esc(b.id)}">Cancelar reserva</button></article>`).join('') : '<div class="parking-empty">Todavía no tienes reservas de demostración.</div>';
+      }
+      return;
+    }
+    results.innerHTML = filtered.map((lot) => {
+      const available = lot.slots.filter((slot) => !bookings.some((b) =>
+        b.lotId === lot.id && b.slot === slot && b.status === 'confirmed' &&
+        (b.startDate || today) <= tomorrow && (b.endDate || today) >= today
+      ));
+      const mine = bookings.filter((b) => b.lotId === lot.id && b.status === 'confirmed');
+      const availabilityLabel = available.length ? `${available.length} puestos libres` : 'Sin puestos';
+      return `<article class="parking-card" data-lot-card="${esc(lot.id)}">
+        <div class="parking-card-top"><div><h3>${esc(lot.name)}</h3><div class="parking-address">⌖ ${esc(lot.address)}</div></div>
+        <span class="parking-availability ${available.length ? '' : 'none'}">${availabilityLabel}</span></div>
+        <div class="parking-meta"><div class="parking-price">${fmtUsdt(lot.dailyRate)} <small>por día · precio ficticio</small></div><div class="parking-address">${lot.slots.length} puestos totales</div></div>
+        <div class="parking-date-row">
+          <label>Entrada<input type="date" data-parking-start min="${today}" value="${today}"></label>
+          <label>Salida<input type="date" data-parking-end min="${today}" value="${tomorrow}"></label>
+        </div>
+        <button type="button" data-parking-reserve="${esc(lot.id)}">Consultar y reservar puesto</button>
+        ${mine.length ? `<div class="parking-address" style="margin-top:10px;color:#087f73;">Reservas de prueba: ${mine.length}</div>` : ''}
+      </article>`;
+    }).join('');
+    const bookingContainer = document.getElementById('parkingMyBookings');
+    if (bookingContainer) {
+      const mine = bookings.filter((b) => b.status === 'confirmed').slice().reverse();
+      bookingContainer.innerHTML = mine.length ? mine.map((b) => `<article class="parking-booking-item">
+        <strong>${esc(b.lotName)} · puesto ${esc(b.slot)}</strong>
+        <p>Reserva ${esc(b.id)} · ${esc(b.startDate || 'Hoy')} a ${esc(b.endDate || 'Hoy')}<br>Total simulado: ${fmtUsdt(b.total || b.dailyRate)} · Pago ficticio</p>
+        <button type="button" data-parking-cancel="${esc(b.id)}">Cancelar reserva</button>
+      </article>`).join('') : '<div class="parking-empty">Todavía no tienes reservas de demostración.</div>';
+    }
+  }
+
+  function reserveParking(lotId, card) {
+    const lot = parkingLots.find((item) => item.id === lotId);
+    if (!lot || !card) return;
+    const startDate = card.querySelector('[data-parking-start]')?.value;
+    const endDate = card.querySelector('[data-parking-end]')?.value;
+    const today = localDateOffset(0);
+    if (!startDate || !endDate || startDate < today || endDate < startDate) {
+      showToast('Revisa las fechas: la salida debe ser igual o posterior a la entrada.', 'amber');
+      return;
+    }
+    const days = Math.max(1, Math.ceil((new Date(`${endDate}T12:00:00`) - new Date(`${startDate}T12:00:00`)) / 86400000) + 1);
+    const bookings = getParkingBookings();
+    const slot = lot.slots.find((item) => !bookings.some((b) =>
+      b.lotId === lot.id && b.slot === item && b.status === 'confirmed' &&
+      (b.startDate || today) <= endDate && (b.endDate || today) >= startDate
+    ));
+    if (!slot) {
+      showToast('No hay puestos libres para todo ese intervalo. Prueba otras fechas.', 'amber');
+      renderParking();
+      return;
+    }
+    const booking = {
+      id: `RP-${Date.now().toString(36).toUpperCase()}`,
+      lotId: lot.id,
+      lotName: lot.name,
+      slot,
+      startDate,
+      endDate,
+      days,
+      dailyRate: lot.dailyRate,
+      total: round2(days * lot.dailyRate),
+      status: 'confirmed',
+      paymentStatus: 'simulated-approved',
+      createdAt: new Date().toISOString()
+    };
+    bookings.push(booking);
+    try { localStorage.setItem(PARKING_BOOKINGS_KEY, JSON.stringify(bookings)); } catch (_) {}
+    renderParking();
+    showToast(`Reserva ${booking.id}: ${slot}, ${days} día(s), ${fmtUsdt(booking.total)}. Pago simulado aprobado.`, 'green');
+  }
+
   function renderAll() {
     renderHeaderAndBadges();
     if (state.activeRole === 'client') renderClientView();
@@ -1204,19 +1353,61 @@
   // ================= EVENT DELEGATION =================
   document.addEventListener('click', (e) => {
     const target = e.target;
-    const inTaxi = Boolean(target.closest('#moduleTaxi'));
-    const inTaxiSheet = isTaxiSheetTarget(target);
-    if (!inTaxi && !inTaxiSheet) return;
+
+    const serviceButton = target.closest('[data-open-service]');
+    if (serviceButton) {
+      setServiceScreen(serviceButton.dataset.openService);
+      return;
+    }
+    if (target.closest('[data-back-home]') || target.closest('#btnServiceHome')) {
+      setServiceScreen('home');
+      return;
+    }
+    const parkingFilterButton = target.closest('[data-parking-filter]');
+    if (parkingFilterButton) {
+      parkingFilter = parkingFilterButton.dataset.parkingFilter;
+      renderParking();
+      return;
+    }
+    const parkingReserveButton = target.closest('[data-parking-reserve]');
+    if (parkingReserveButton) {
+      reserveParking(parkingReserveButton.dataset.parkingReserve, parkingReserveButton.closest('[data-lot-card]'));
+      return;
+    }
+    if (target.closest('#btnParkingSubscription')) {
+      let current = null;
+      try { current = JSON.parse(localStorage.getItem(PARKING_SUBSCRIPTION_KEY) || 'null'); } catch (_) {}
+      if (current?.active) {
+        showToast('La suscripción de demostración ya está activa.', 'amber');
+      } else {
+        const expiry = new Date();
+        expiry.setFullYear(expiry.getFullYear() + 1);
+        const subscription = { id: `SUB-${Date.now().toString(36).toUpperCase()}`, active: true, simulated: true, startedAt: new Date().toISOString(), expiresAt: expiry.toISOString().slice(0, 10), benefitsConfigured: false };
+        try { localStorage.setItem(PARKING_SUBSCRIPTION_KEY, JSON.stringify(subscription)); } catch (_) {}
+        renderParking();
+        showToast('Suscripción anual de demostración activada; no se realizó ningún cobro real.', 'green');
+      }
+      return;
+    }
+    const cancelParkingButton = target.closest('[data-parking-cancel]');
+    if (cancelParkingButton) {
+      const id = cancelParkingButton.dataset.parkingCancel;
+      const bookings = getParkingBookings();
+      const booking = bookings.find((b) => b.id === id && b.status === 'confirmed');
+      if (booking) {
+        booking.status = 'cancelled';
+        booking.paymentStatus = 'simulated-cancelled';
+        try { localStorage.setItem(PARKING_BOOKINGS_KEY, JSON.stringify(bookings)); } catch (_) {}
+        renderParking();
+        showToast(`Reserva ${id} cancelada en la simulación.`, 'amber');
+      }
+      return;
+    }
 
     // Role Tabs
     const roleTab = target.closest('.role-tab');
     if (roleTab) {
-      const requestedRole = roleTab.dataset.role;
-      if (!getAllowedRolesSafe().includes(requestedRole)) {
-        showToast('Tu rol actual no tiene permiso para acceder a esta vista.', 'amber');
-        return;
-      }
-      state.activeRole = requestedRole;
+      state.activeRole = roleTab.dataset.role;
       saveState();
       renderAll();
       return;
@@ -1301,12 +1492,7 @@
     // Quick go to role
     const gotoRole = target.closest('[data-goto-role]');
     if (gotoRole) {
-      const requestedRole = gotoRole.dataset.gotoRole;
-      if (!getAllowedRolesSafe().includes(requestedRole)) {
-        showToast('Cambia a una cuenta autorizada para abrir esta vista.', 'amber');
-        return;
-      }
-      state.activeRole = requestedRole;
+      state.activeRole = gotoRole.dataset.gotoRole;
       if (state.activeRole === 'admin') state.subtabs.admin = 'escrow';
       saveState();
       renderAll();
@@ -1441,8 +1627,9 @@
   // Inputs & Selects live binding
   document.addEventListener('input', (e) => {
     const t = e.target;
-    if (!t.closest('#moduleTaxi')) return;
-    if (t.id === 'inpPayRef') {
+    if (t.id === 'parkingSearch') {
+      renderParking();
+    } else if (t.id === 'inpPayRef') {
       state.quoteDraft.reference = t.value;
       saveState();
     } else if (t.id === 'rngCommission') {
@@ -1474,7 +1661,6 @@
 
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (!t.closest('#moduleTaxi')) return;
     if (t.id === 'selOrigin') {
       state.quoteDraft.originId = t.value;
       saveState();
@@ -1498,42 +1684,7 @@
     }
   });
 
-  // Public bridge for shell coordination (without altering Taxi logic)
-  window.RUTAPAY_TAXI = {
-    refresh: () => renderAll(),
-    syncRoleForUser,
-    resetDemo: () => {
-      state = createInitialState();
-      syncRoleForUser();
-      saveState();
-      renderAll();
-    },
-    hasInProgressDraft: () => {
-      const hasRef = Boolean(state.quoteDraft && state.quoteDraft.reference && state.quoteDraft.reference.trim().length > 0);
-      const activeDriver = getActiveDriverRide();
-      return {
-        hasWarning: hasRef || Boolean(activeDriver),
-        reason: activeDriver
-          ? `Tienes el viaje ${activeDriver.id} en curso (${getRideStatusLabel(activeDriver.rideStatus)}). Seguirá activo si regresas a Servicios.`
-          : hasRef
-            ? 'Tienes una referencia de pago escrita sin confirmar. Se conservará temporalmente en el formulario.'
-            : ''
-      };
-    },
-    getSummary: () => ({
-      exchangeRateBs: state.exchangeRateBs,
-      commissionPct: state.commissionPct,
-      totalRides: state.rides.length,
-      lockedEscrowCount: state.rides.filter((r) => r.escrowStatus === 'locked').length,
-      searchingCount: state.rides.filter((r) => r.rideStatus === 'searching').length
-    }),
-    // Exposed strictly for automated regression testing
-    _internal: {
-      calculateQuote,
-      getState: () => state
-    }
-  };
-
-  // Initial boot (renders safely when module container exists)
+  // Initial boot: present the service chooser; preserve the original taxi state and roles.
   renderAll();
+  setServiceScreen('home');
 })();
