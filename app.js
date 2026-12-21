@@ -128,6 +128,7 @@
   }
 
   function openSheet(html) {
+    window.RUTAPAY_TAXI_SHEET_ACTIVE = true;
     const backdrop = document.getElementById('sheetBackdrop');
     const body = document.getElementById('sheetBody');
     body.innerHTML = html;
@@ -135,6 +136,7 @@
   }
 
   function closeSheet() {
+    window.RUTAPAY_TAXI_SHEET_ACTIVE = false;
     document.getElementById('sheetBackdrop').classList.add('hidden');
   }
 
@@ -342,16 +344,59 @@
   }
 
   // ================= VIEW RENDERERS =================
-  function renderHeaderAndBadges() {
-    document.getElementById('headerRateLabel').textContent =
-      `1 USDT = ${state.exchangeRateBs.toFixed(2)} Bs · Fee ${state.commissionPct}%`;
+  function getCurrentUserSafe() {
+    if (window.RUTAPAY_AUTH && typeof window.RUTAPAY_AUTH.validateSession === 'function') {
+      const v = window.RUTAPAY_AUTH.validateSession();
+      if (v.status === 'valid') return v.user;
+    }
+    return null;
+  }
 
-    document.querySelectorAll('.role-tab').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.role === state.activeRole);
+  function getAllowedRolesSafe() {
+    const user = getCurrentUserSafe();
+    if (window.RUTAPAY_AUTH && typeof window.RUTAPAY_AUTH.getAllowedTaxiRoles === 'function' && user) {
+      const roles = window.RUTAPAY_AUTH.getAllowedTaxiRoles(user);
+      if (roles.length > 0) return roles;
+    }
+    return ['client', 'driver', 'admin'];
+  }
+
+  function syncRoleForUser() {
+    const allowed = getAllowedRolesSafe();
+    if (!allowed.includes(state.activeRole)) {
+      state.activeRole = allowed[0];
+      saveState();
+    }
+  }
+
+  function isTaxiSheetTarget(target) {
+    return Boolean(target && target.closest('#sheetBackdrop') && window.RUTAPAY_TAXI_SHEET_ACTIVE);
+  }
+
+  function renderHeaderAndBadges() {
+    syncRoleForUser();
+    const allowedRoles = getAllowedRolesSafe();
+
+    const rateLabel = document.getElementById('headerRateLabel');
+    if (rateLabel) {
+      rateLabel.textContent = `1 USDT = ${state.exchangeRateBs.toFixed(2)} Bs · Fee ${state.commissionPct}%`;
+    }
+
+    const roleSwitcherEl = document.querySelector('#moduleTaxi .role-switcher');
+    if (roleSwitcherEl) {
+      roleSwitcherEl.classList.toggle('single-role', allowedRoles.length === 1);
+      roleSwitcherEl.style.gridTemplateColumns = `repeat(${allowedRoles.length}, 1fr)`;
+    }
+
+    document.querySelectorAll('#moduleTaxi .role-tab').forEach((btn) => {
+      const role = btn.dataset.role;
+      const isAllowed = allowedRoles.includes(role);
+      btn.classList.toggle('hidden', !isAllowed);
+      btn.classList.toggle('active', role === state.activeRole && isAllowed);
     });
-    document.querySelectorAll('.role-view').forEach((sec) => {
+    document.querySelectorAll('#moduleTaxi .role-view').forEach((sec) => {
       const role = sec.id.replace('view', '').toLowerCase();
-      sec.classList.toggle('active', role === state.activeRole);
+      sec.classList.toggle('active', role === state.activeRole && allowedRoles.includes(role));
     });
 
     const clientActive = state.rides.find(
@@ -378,7 +423,8 @@
     const badgeAdmin = document.getElementById('badgeAdmin');
     badgeAdmin.textContent = String(lockedCount);
     badgeAdmin.classList.toggle('hidden', lockedCount === 0);
-    document.getElementById('adminEscrowCount').textContent = String(lockedCount);
+    const adminEscrowCount = document.getElementById('adminEscrowCount');
+    if (adminEscrowCount) adminEscrowCount.textContent = String(lockedCount);
   }
 
   function syncSubtabs(role) {
@@ -615,7 +661,11 @@
               : `
                 <div class="list-item" style="background:#fffbeb;border-color:var(--amber-border);margin-bottom:10px;">
                   <div style="font-size:12px;color:#92400e;font-weight:600;">
-                    ⏳ Tu solicitud ya está publicada en el Tablero del Conductor. Cambia a la pestaña <strong>Conductor</strong> arriba para aceptarla y simular el viaje.
+                    ${
+                      getAllowedRolesSafe().includes('driver')
+                        ? '⏳ Tu solicitud ya está publicada en el Tablero del Conductor. Cambia a la pestaña <strong>Conductor</strong> arriba para aceptarla y simular el viaje.'
+                        : '⏳ Tu solicitud está publicada en el Tablero de Conductores. En esta demostración local, inicia sesión con la cuenta Conductor o Admin para aceptarla.'
+                    }
                   </div>
                 </div>
               `
@@ -629,8 +679,12 @@
             }
             ${
               ride.rideStatus === 'searching'
-                ? `<button type="button" class="btn btn-outline btn-sm" data-goto-role="driver">Ir a Conductor →</button>`
-                : `<button type="button" class="btn btn-outline btn-sm" data-goto-role="admin">Ver en Admin →</button>`
+                ? getAllowedRolesSafe().includes('driver')
+                  ? `<button type="button" class="btn btn-outline btn-sm" data-goto-role="driver">Ir a Conductor →</button>`
+                  : `<button type="button" class="btn btn-outline btn-sm" data-action="new-quote">Nueva Cotización</button>`
+                : getAllowedRolesSafe().includes('admin')
+                  ? `<button type="button" class="btn btn-outline btn-sm" data-goto-role="admin">Ver en Admin →</button>`
+                  : `<button type="button" class="btn btn-outline btn-sm" data-action="new-quote">Cotizar Otro Viaje</button>`
             }
           </div>
         </div>
@@ -1150,11 +1204,19 @@
   // ================= EVENT DELEGATION =================
   document.addEventListener('click', (e) => {
     const target = e.target;
+    const inTaxi = Boolean(target.closest('#moduleTaxi'));
+    const inTaxiSheet = isTaxiSheetTarget(target);
+    if (!inTaxi && !inTaxiSheet) return;
 
     // Role Tabs
     const roleTab = target.closest('.role-tab');
     if (roleTab) {
-      state.activeRole = roleTab.dataset.role;
+      const requestedRole = roleTab.dataset.role;
+      if (!getAllowedRolesSafe().includes(requestedRole)) {
+        showToast('Tu rol actual no tiene permiso para acceder a esta vista.', 'amber');
+        return;
+      }
+      state.activeRole = requestedRole;
       saveState();
       renderAll();
       return;
@@ -1239,7 +1301,12 @@
     // Quick go to role
     const gotoRole = target.closest('[data-goto-role]');
     if (gotoRole) {
-      state.activeRole = gotoRole.dataset.gotoRole;
+      const requestedRole = gotoRole.dataset.gotoRole;
+      if (!getAllowedRolesSafe().includes(requestedRole)) {
+        showToast('Cambia a una cuenta autorizada para abrir esta vista.', 'amber');
+        return;
+      }
+      state.activeRole = requestedRole;
       if (state.activeRole === 'admin') state.subtabs.admin = 'escrow';
       saveState();
       renderAll();
@@ -1374,6 +1441,7 @@
   // Inputs & Selects live binding
   document.addEventListener('input', (e) => {
     const t = e.target;
+    if (!t.closest('#moduleTaxi')) return;
     if (t.id === 'inpPayRef') {
       state.quoteDraft.reference = t.value;
       saveState();
@@ -1406,6 +1474,7 @@
 
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (!t.closest('#moduleTaxi')) return;
     if (t.id === 'selOrigin') {
       state.quoteDraft.originId = t.value;
       saveState();
@@ -1429,6 +1498,42 @@
     }
   });
 
-  // Initial boot
+  // Public bridge for shell coordination (without altering Taxi logic)
+  window.RUTAPAY_TAXI = {
+    refresh: () => renderAll(),
+    syncRoleForUser,
+    resetDemo: () => {
+      state = createInitialState();
+      syncRoleForUser();
+      saveState();
+      renderAll();
+    },
+    hasInProgressDraft: () => {
+      const hasRef = Boolean(state.quoteDraft && state.quoteDraft.reference && state.quoteDraft.reference.trim().length > 0);
+      const activeDriver = getActiveDriverRide();
+      return {
+        hasWarning: hasRef || Boolean(activeDriver),
+        reason: activeDriver
+          ? `Tienes el viaje ${activeDriver.id} en curso (${getRideStatusLabel(activeDriver.rideStatus)}). Seguirá activo si regresas a Servicios.`
+          : hasRef
+            ? 'Tienes una referencia de pago escrita sin confirmar. Se conservará temporalmente en el formulario.'
+            : ''
+      };
+    },
+    getSummary: () => ({
+      exchangeRateBs: state.exchangeRateBs,
+      commissionPct: state.commissionPct,
+      totalRides: state.rides.length,
+      lockedEscrowCount: state.rides.filter((r) => r.escrowStatus === 'locked').length,
+      searchingCount: state.rides.filter((r) => r.rideStatus === 'searching').length
+    }),
+    // Exposed strictly for automated regression testing
+    _internal: {
+      calculateQuote,
+      getState: () => state
+    }
+  };
+
+  // Initial boot (renders safely when module container exists)
   renderAll();
 })();

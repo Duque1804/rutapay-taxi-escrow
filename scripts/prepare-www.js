@@ -3,7 +3,16 @@ const path = require('path');
 
 const rootDir = path.resolve(__dirname, '..');
 const outDir = path.join(rootDir, 'www');
-const filesToCopy = ['index.html', 'styles.css', 'data.js', 'app.js'];
+const filesToCopy = [
+  'index.html',
+  'styles.css',
+  'data.js',
+  'auth.js',
+  'app.js',
+  'parking-data.js',
+  'parking.js',
+  'shell.js'
+];
 
 fs.mkdirSync(outDir, { recursive: true });
 
